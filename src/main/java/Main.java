@@ -11,7 +11,7 @@ public class Main {
             String[] parts = input.split(" ");
             String command = parts[0];
 
-            if (command.equals("exit") && parts.length > 1 && parts[1].equals("0")) {
+            if (command.equals("exit")code) {
                 break;
             } else if (command.equals("echo")) {
                 System.out.println(input.substring(5));
