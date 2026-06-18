@@ -101,10 +101,18 @@ public class Main {
                     current.append(c); // everything literal inside quotes
                 }
             } else if (inDoubleQuote) {
-                if (c == '"') {
-                    inDoubleQuote = false; // closing quote, don't add it
+                if (c == '\\') {
+                    char next = i + 1 < input.length() ? input.charAt(i + 1) : 0;
+                    if (next == '"' || next == '\\') {
+                       current.append(next); // escape it, drop the backslash
+                       i++;
+                    } else {
+                        current.append(c); // backslash is literal for anything else
+                }
+                } else if (c == '"') {
+                    inDoubleQuote = false;
                 } else {
-                    current.append(c); // everything literal inside quotes
+                    current.append(c);
                 }
             } else {
                 if (c == '\\') {
