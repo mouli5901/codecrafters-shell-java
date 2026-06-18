@@ -19,7 +19,7 @@ public class Main {
                 String[] echoArgs = new String[parts.length - 1];
                 System.arraycopy(parts, 1, echoArgs, 0, parts.length - 1);
                 System.out.println(String.join(" ", echoArgs));
-                
+
             }else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             }else if (command.equals("cd")) {
@@ -89,6 +89,7 @@ public class Main {
         java.util.List<String> tokens = new java.util.ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -99,9 +100,17 @@ public class Main {
                 } else {
                     current.append(c); // everything literal inside quotes
                 }
+            } else if (inDoubleQuote) {
+                if (c == '"') {
+                    inDoubleQuote = false; // closing quote, don't add it
+                } else {
+                    current.append(c); // everything literal inside quotes
+                }
             } else {
                 if (c == '\'') {
                     inSingleQuote = true; // opening quote, don't add it
+                } else if (c == '"') {
+                    inDoubleQuote = true; // opening quote, don't add it
                 } else if (c == ' ') {
                     if (current.length() > 0) {
                         tokens.add(current.toString());
