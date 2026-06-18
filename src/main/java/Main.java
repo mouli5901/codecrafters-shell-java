@@ -23,7 +23,7 @@ public class Main {
                     System.out.println("cd: missing argument");
                 } else {
                     String dir = parts[1];
-                    if (dir.equals("~")) dir = System.getProperty("user.home");
+                    if (dir.equals("~")) dir = System.getenv("HOME");
 
                     File file = new File(dir);
                     if (!file.isAbsolute()) file = new File(System.getProperty("user.dir"), dir);
