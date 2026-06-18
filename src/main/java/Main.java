@@ -107,7 +107,12 @@ public class Main {
                     current.append(c); // everything literal inside quotes
                 }
             } else {
-                if (c == '\'') {
+                if (c == '\\') {
+                    i++; // skip backslash, take next char literally
+                    if (i < input.length()) {
+                        current.append(input.charAt(i));
+                    }
+                } else if (c == '\'') {
                     inSingleQuote = true; // opening quote, don't add it
                 } else if (c == '"') {
                     inDoubleQuote = true; // opening quote, don't add it
