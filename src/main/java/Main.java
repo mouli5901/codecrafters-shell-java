@@ -28,13 +28,17 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
-            }else{
+            } else {
                 String found = findInPath(command);
                 if (found != null) {
-                    ProcessBuilder pb = new ProcessBuilder(parts);
-                    pb.inheritIO();
-                    Process p = pb.start();
-                    p.waitFor();
+                    try {
+                        ProcessBuilder pb = new ProcessBuilder(parts);
+                        pb.inheritIO();
+                        Process p = pb.start();
+                        p.waitFor();
+                    } catch (Exception e) {
+                        System.out.println("Error: " + e.getMessage());
+                    }
                 } else {
                     System.out.println(command + ": command not found");
                 }
