@@ -14,13 +14,33 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            } else if (command.equals("echo")) {
+            }else if (command.equals("echo")) {
                 System.out.println(input.substring(5));
             }else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
+            }else if (command.equals("cd")) {
+                if (parts.length < 2) {
+                    System.out.println("cd: missing argument");
+                } else {
+                    String dir = parts[1];
+                    if (dir.equals("~")) dir = System.getProperty("user.home");
+
+                    File file = new File(dir);
+                    if (!file.isAbsolute()) file = new File(System.getProperty("user.dir"), dir);
+
+                    try {
+                        if (file.exists() && file.isDirectory()) {
+                            System.setProperty("user.dir", file.getCanonicalPath());
+                        } else {
+                            System.out.println("cd: " + dir + ": No such file or directory");
+                        }
+                    } catch (Exception e) {
+                        System.out.println("cd: " + e.getMessage());
+                    }
+                }
             }else if (command.equals("type")) {
                 String target = parts[1];
-                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd")) {
+                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
                     System.out.println(target + " is a shell builtin");
                 } else {
                     String found = findInPath(target);
