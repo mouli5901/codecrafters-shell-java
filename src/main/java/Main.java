@@ -9,13 +9,17 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
-            String[] parts = input.split(" ");
+            String[] parts = parseInput(input);
             String command = parts[0];
 
             if (command.equals("exit")) {
                 break;
             }else if (command.equals("echo")) {
-                System.out.println(input.substring(5));
+
+                String[] echoArgs = new String[parts.length - 1];
+                System.arraycopy(parts, 1, echoArgs, 0, parts.length - 1);
+                System.out.println(String.join(" ", echoArgs));
+                
             }else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             }else if (command.equals("cd")) {
@@ -79,5 +83,38 @@ public class Main {
             }
         }
         return null;
+    }
+
+    static String[] parseInput(String input) {
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuote = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (inSingleQuote) {
+                if (c == '\'') {
+                    inSingleQuote = false; // closing quote, don't add it
+                } else {
+                    current.append(c); // everything literal inside quotes
+                }
+            } else {
+                if (c == '\'') {
+                    inSingleQuote = true; // opening quote, don't add it
+                } else if (c == ' ') {
+                    if (current.length() > 0) {
+                        tokens.add(current.toString());
+                        current.setLength(0); // reset for next token
+                    }
+                } else {
+                    current.append(c);
+                }
+            }
+        }
+
+        if (current.length() > 0) tokens.add(current.toString());
+
+        return tokens.toArray(new String[0]);
     }
 }
