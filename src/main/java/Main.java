@@ -28,8 +28,16 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
-            } else {
-                System.out.println(command + ": command not found");
+            }else{
+                String found = findInPath(command);
+                if (found != null) {
+                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    pb.inheritIO();
+                    Process p = pb.start();
+                    p.waitFor();
+                } else {
+                    System.out.println(command + ": command not found");
+                }
             }
         }
     }
