@@ -265,8 +265,10 @@ public class Main {
             }
 
             for (Thread t : threads) {
-                t.interrupt();
+                t.join();
             }
+
+            System.out.flush();
 
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
