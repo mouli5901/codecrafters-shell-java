@@ -168,7 +168,30 @@ public class Main {
             commands.add(parseInput(seg.trim()));
         }
 
+        boolean hasBuiltin = false;
+        for (String[] cmd : commands) {
+            if (isBuiltin(cmd[0])) { hasBuiltin = true; break; }
+        }
+
         try {
+            if (!hasBuiltin) {
+                // all external: use startPipeline for reliable streaming
+                List<ProcessBuilder> builders = new ArrayList<>();
+                for (int i = 0; i < commands.size(); i++) {
+                    ProcessBuilder pb = new ProcessBuilder(commands.get(i));
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    if (i == 0) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    if (i == commands.size() - 1) pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    builders.add(pb);
+                }
+                List<Process> processes = ProcessBuilder.startPipeline(builders);
+                Process last = processes.get(processes.size() - 1);
+                last.waitFor();
+                for (Process p : processes) p.destroyForcibly();
+                return;
+            }
+
+            // has builtins: manual pipe approach
             List<java.io.PipedOutputStream> pipeOuts = new ArrayList<>();
             List<java.io.PipedInputStream> pipeIns = new ArrayList<>();
             for (int i = 0; i < commands.size() - 1; i++) {
@@ -183,12 +206,10 @@ public class Main {
 
             for (int i = 0; i < commands.size(); i++) {
                 String[] cmd = commands.get(i);
-                String cmdName = cmd[0];
-
                 java.io.InputStream cmdIn = (i == 0) ? System.in : pipeIns.get(i - 1);
                 java.io.OutputStream cmdOut = (i == commands.size() - 1) ? System.out : pipeOuts.get(i);
 
-                if (isBuiltin(cmdName)) {
+                if (isBuiltin(cmd[0])) {
                     final int idx = i;
                     final java.io.InputStream fin = cmdIn;
                     final java.io.OutputStream fout = cmdOut;
@@ -198,23 +219,20 @@ public class Main {
                         try {
                             java.io.PrintStream outStream = new java.io.PrintStream(fout);
                             runBuiltin(fcmd, fin, outStream);
+                            outStream.flush();
                             if (idx < commands.size() - 1) fout.close();
-                        } catch (Exception e) {
-                            // ignore
-                        }
+                        } catch (Exception e) { }
                     });
                     threads.add(t);
                     t.start();
                 } else {
                     ProcessBuilder pb = new ProcessBuilder(cmd);
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-
                     if (i == 0) {
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                     } else {
                         pb.redirectInput(ProcessBuilder.Redirect.PIPE);
                     }
-
                     if (i == commands.size() - 1) {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     } else {
@@ -228,12 +246,7 @@ public class Main {
                         final java.io.InputStream fin = cmdIn;
                         final java.io.OutputStream pstdin = p.getOutputStream();
                         Thread feeder = new Thread(() -> {
-                            try {
-                                fin.transferTo(pstdin);
-                                pstdin.close();
-                            } catch (Exception e) {
-                                // ignore
-                            }
+                            try { fin.transferTo(pstdin); pstdin.close(); } catch (Exception e) { }
                         });
                         threads.add(feeder);
                         feeder.start();
@@ -243,12 +256,7 @@ public class Main {
                         final java.io.InputStream pstdout = p.getInputStream();
                         final java.io.OutputStream fout = cmdOut;
                         Thread feeder = new Thread(() -> {
-                            try {
-                                pstdout.transferTo(fout);
-                                fout.close();
-                            } catch (Exception e) {
-                                // ignore
-                            }
+                            try { pstdout.transferTo(fout); fout.close(); } catch (Exception e) { }
                         });
                         threads.add(feeder);
                         feeder.start();
@@ -259,15 +267,10 @@ public class Main {
             if (!processes.isEmpty()) {
                 Process last = processes.get(processes.size() - 1);
                 last.waitFor();
-                for (Process p : processes) {
-                    p.destroyForcibly();
-                }
+                for (Process p : processes) p.destroyForcibly();
             }
 
-            for (Thread t : threads) {
-                t.join();
-            }
-
+            for (Thread t : threads) t.join();
             System.out.flush();
 
         } catch (Exception e) {
