@@ -16,22 +16,26 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            }else if (command.equals("echo")) {
-                int idx = findRedirect(parts, ">");
-                if (idx == -1) idx = findRedirect(parts, "1>");
-                int errIdx = findRedirect(parts, "2>");
+            } else if (command.equals("echo")) {
+                int stdoutIdx = findRedirect(parts, ">");
+                if (stdoutIdx == -1) stdoutIdx = findRedirect(parts, "1>");
+                int stderrIdx = findRedirect(parts, "2>");
 
-                // build args excluding redirect tokens
+                int firstRedirect = parts.length;
+                if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
+                if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
+
                 List<String> echoArgs = new ArrayList<>();
-                for (int i = 1; i < parts.length; i++) {
-                    if (parts[i].equals(">") || parts[i].equals("1>") || parts[i].equals("2>")) break;
+                for (int i = 1; i < firstRedirect; i++) {
                     echoArgs.add(parts[i]);
                 }
                 String output = String.join(" ", echoArgs);
 
-                if (idx != -1) {
+                if (stdoutIdx != -1) {
                     try {
-                        java.io.FileWriter fw = new java.io.FileWriter(parts[idx + 1], false);
+                        File outFile = new File(parts[stdoutIdx + 1]);
+                        if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
+                        java.io.FileWriter fw = new java.io.FileWriter(outFile, false);
                         fw.write(output + "\n");
                         fw.close();
                     } catch (Exception e) {
@@ -40,7 +44,18 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
-                // 2> on echo does nothing since echo has no stderr
+
+                // create empty file for 2> since echo has no stderr
+                if (stderrIdx != -1) {
+                    try {
+                        File errFile = new File(parts[stderrIdx + 1]);
+                        if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
+                        new java.io.FileWriter(errFile, false).close();
+                    } catch (Exception e) {
+                        System.out.println("Error: " + e.getMessage());
+                    }
+                }
+
             } else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             } else if (command.equals("cd")) {
@@ -75,24 +90,22 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
-            }else {
+            } else {
                 String found = findInPath(command);
                 if (found != null) {
                     int stdoutIdx = findRedirect(parts, ">");
                     if (stdoutIdx == -1) stdoutIdx = findRedirect(parts, "1>");
                     int stderrIdx = findRedirect(parts, "2>");
 
-                    try {
-                        // find the earliest redirect operator to stop collecting args
-                        int firstRedirect = parts.length;
-                        if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
-                        if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
+                    int firstRedirect = parts.length;
+                    if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
+                    if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
 
+                    try {
                         List<String> cmd = new ArrayList<>();
                         for (int i = 0; i < firstRedirect; i++) {
                             cmd.add(parts[i]);
                         }
-
                         ProcessBuilder pb = new ProcessBuilder(cmd);
 
                         if (stdoutIdx != -1) {
