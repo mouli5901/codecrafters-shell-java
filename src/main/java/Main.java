@@ -170,30 +170,136 @@ public class Main {
         }
 
         try {
-            List<ProcessBuilder> builders = new ArrayList<>();
+            // create pipes between commands
+            // for N commands we need N-1 pipes
+            List<java.io.PipedOutputStream> pipeOuts = new ArrayList<>();
+            List<java.io.PipedInputStream> pipeIns = new ArrayList<>();
+            for (int i = 0; i < commands.size() - 1; i++) {
+                java.io.PipedOutputStream pos = new java.io.PipedOutputStream();
+                java.io.PipedInputStream pis = new java.io.PipedInputStream(pos);
+                pipeOuts.add(pos);
+                pipeIns.add(pis);
+            }
+
+            List<Thread> threads = new ArrayList<>();
+            List<Process> processes = new ArrayList<>();
+
             for (int i = 0; i < commands.size(); i++) {
-                ProcessBuilder pb = new ProcessBuilder(commands.get(i));
-                if (i == 0) {
-                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);  // first reads from terminal
+                String[] cmd = commands.get(i);
+                String cmdName = cmd[0];
+
+                // determine this command's input and output streams
+                java.io.InputStream cmdIn = (i == 0) ? System.in : pipeIns.get(i - 1);
+                java.io.OutputStream cmdOut = (i == commands.size() - 1) ? System.out : pipeOuts.get(i);
+
+                if (isBuiltin(cmdName)) {
+                    final int idx = i;
+                    final java.io.InputStream fin = cmdIn;
+                    final java.io.OutputStream fout = cmdOut;
+                    final String[] fcmd = cmd;
+
+                    Thread t = new Thread(() -> {
+                        try {
+                            java.io.PrintStream outStream = new java.io.PrintStream(fout);
+                            runBuiltin(fcmd, fin, outStream);
+                            if (idx < commands.size() - 1) fout.close();
+                        } catch (Exception e) {
+                            // ignore
+                        }
+                    });
+                    threads.add(t);
+                    t.start();
+                } else {
+                    ProcessBuilder pb = new ProcessBuilder(cmd);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                    if (i == 0) {
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    }
+
+                    if (i == commands.size() - 1) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                    }
+
+                    Process p = pb.start();
+                    processes.add(p);
+
+                    // feed pipe input to process stdin
+                    if (i > 0) {
+                        final java.io.InputStream fin = cmdIn;
+                        final java.io.OutputStream pstdin = p.getOutputStream();
+                        Thread feeder = new Thread(() -> {
+                            try {
+                                fin.transferTo(pstdin);
+                                pstdin.close();
+                            } catch (Exception e) {
+                                // ignore
+                            }
+                        });
+                        threads.add(feeder);
+                        feeder.start();
+                    }
+
+                    // feed process stdout to next pipe
+                    if (i < commands.size() - 1) {
+                        final java.io.InputStream pstdout = p.getInputStream();
+                        final java.io.OutputStream fout = cmdOut;
+                        Thread feeder = new Thread(() -> {
+                            try {
+                                pstdout.transferTo(fout);
+                                fout.close();
+                            } catch (Exception e) {
+                                // ignore
+                            }
+                        });
+                        threads.add(feeder);
+                        feeder.start();
+                    }
                 }
-                if (i == commands.size() - 1) {
-                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT); // last writes to terminal
-                }
-                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                builders.add(pb);
             }
 
-            List<Process> processes = ProcessBuilder.startPipeline(builders);
-
-            // wait for all processes
-            for (Process p : processes) {
-                p.waitFor();
-            }
+            // wait for all threads and processes
+            for (Thread t : threads) t.join();
+            for (Process p : processes) p.waitFor();
 
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
+
+    static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("exit");
+    }
+
+    static void runBuiltin(String[] parts, java.io.InputStream in, java.io.PrintStream out) {
+        String command = parts[0];
+
+        if (command.equals("echo")) {
+            List<String> echoArgs = new ArrayList<>();
+            for (int i = 1; i < parts.length; i++) echoArgs.add(parts[i]);
+            out.println(String.join(" ", echoArgs));
+        } else if (command.equals("pwd")) {
+            out.println(System.getProperty("user.dir"));
+        } else if (command.equals("type")) {
+            String target = parts[1];
+            if (isBuiltin(target)) {
+                out.println(target + " is a shell builtin");
+            } else {
+                String found = findInPath(target);
+                if (found != null) {
+                    out.println(target + " is " + found);
+                } else {
+                    out.println(target + ": not found");
+                }
+            }
+        } else if (command.equals("exit")) {
+            System.exit(0);
+        }
+    }    
 
     static String findInPath(String command) {
         String path = System.getenv("PATH");
