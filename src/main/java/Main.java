@@ -33,7 +33,6 @@ public class Main {
     }
 
     static String getMarker(Job job) {
-        if (jobTable.isEmpty()) return " ";
         int max = 0;
         int secondMax = 0;
         for (Job j : jobTable) {
@@ -46,17 +45,16 @@ public class Main {
     }
 
     static String formatJobLine(Job job, String status, boolean showAmpersand) {
+        String marker = getMarker(job);
         String statusPadded = String.format("%-24s", status);
         String cmd = job.command + (showAmpersand ? " &" : "");
-        return "[" + job.number + "]" + getMarker(job) + " " + statusPadded + cmd;
+        return "[" + job.number + "]" + marker + "  " + statusPadded + cmd;
     }
 
-    // reap jobs: check for completed ones, print Done, remove from table
     static void reapJobs() {
         List<Job> toRemove = new ArrayList<>();
         for (Job job : jobTable) {
             if (!job.process.isAlive()) {
-                job.done = true;
                 toRemove.add(job);
             }
         }
@@ -66,13 +64,27 @@ public class Main {
         }
     }
 
+    static void printJobs() {
+        for (Job job : jobTable) {
+            if (!job.process.isAlive()) {
+                job.done = true;
+            }
+        }
+        for (Job job : jobTable) {
+            if (job.done) {
+                System.out.println(formatJobLine(job, "Done", false));
+            } else {
+                System.out.println(formatJobLine(job, "Running", true));
+            }
+        }
+        jobTable.removeIf(j -> j.done);
+    }
+
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
-            // reap before each prompt
             reapJobs();
-
             System.out.print("$ ");
             String input = scanner.nextLine();
 
@@ -164,13 +176,8 @@ public class Main {
                     }
                 }
             } else if (command.equals("jobs")) {
-                // reap before listing
-                reapJobs();
-                for (Job job : jobTable) {
-                    System.out.println(formatJobLine(job, "Running", true));
-                }
+                printJobs();
             } else {
-                // check for background &
                 boolean background = false;
                 List<String> partsList = new ArrayList<>(List.of(parts));
                 if (!partsList.isEmpty() && partsList.get(partsList.size() - 1).equals("&")) {
@@ -375,10 +382,7 @@ public class Main {
         } else if (command.equals("exit")) {
             System.exit(0);
         } else if (command.equals("jobs")) {
-            reapJobs();
-            for (Job job : jobTable) {
-                out.println(formatJobLine(job, "Running", true));
-            }
+            printJobs();
         }
     }
 
