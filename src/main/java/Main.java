@@ -1,7 +1,7 @@
 import java.io.File;
-import java.util.Scanner;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) {
@@ -16,32 +16,31 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            } else if (command.equals("echo")) {
+            }else if (command.equals("echo")) {
                 int idx = findRedirect(parts, ">");
                 if (idx == -1) idx = findRedirect(parts, "1>");
+                int errIdx = findRedirect(parts, "2>");
+
+                // build args excluding redirect tokens
+                List<String> echoArgs = new ArrayList<>();
+                for (int i = 1; i < parts.length; i++) {
+                    if (parts[i].equals(">") || parts[i].equals("1>") || parts[i].equals("2>")) break;
+                    echoArgs.add(parts[i]);
+                }
+                String output = String.join(" ", echoArgs);
 
                 if (idx != -1) {
-                    String filename = parts[idx + 1];
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 1; i < idx; i++) {
-                        if (i > 1) sb.append(" ");
-                        sb.append(parts[i]);
-                    }
                     try {
-                        java.io.FileWriter fw = new java.io.FileWriter(filename, false);
-                        fw.write(sb.toString() + "\n");
+                        java.io.FileWriter fw = new java.io.FileWriter(parts[idx + 1], false);
+                        fw.write(output + "\n");
                         fw.close();
                     } catch (Exception e) {
                         System.out.println("Error: " + e.getMessage());
                     }
                 } else {
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 1; i < parts.length; i++) {
-                        if (i > 1) sb.append(" ");
-                        sb.append(parts[i]);
-                    }
-                    System.out.println(sb.toString());
+                    System.out.println(output);
                 }
+                // 2> on echo does nothing since echo has no stderr
             } else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
             } else if (command.equals("cd")) {
@@ -76,24 +75,33 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
-            } else {
+            }else {
                 String found = findInPath(command);
                 if (found != null) {
                     int idx = findRedirect(parts, ">");
                     if (idx == -1) idx = findRedirect(parts, "1>");
+                    int errIdx = findRedirect(parts, "2>");
 
                     try {
                         List<String> cmd = new ArrayList<>();
-                        for (int i = 0; i < (idx == -1 ? parts.length : idx); i++) {
+                        for (int i = 0; i < parts.length; i++) {
+                            if (parts[i].equals(">") || parts[i].equals("1>") || parts[i].equals("2>")) break;
                             cmd.add(parts[i]);
                         }
                         ProcessBuilder pb = new ProcessBuilder(cmd);
+
                         if (idx != -1) {
                             pb.redirectOutput(new File(parts[idx + 1]));
                         } else {
-                            pb.inheritIO();
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        if (errIdx != -1) {
+                            pb.redirectError(new File(parts[errIdx + 1]));
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
                         Process p = pb.start();
                         p.waitFor();
                     } catch (Exception e) {
