@@ -11,6 +11,12 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
+            // handle pipelines
+            if (input.contains("|")) {
+                handlePipeline(input);
+                continue;
+            }
+
             String[] parts = parseInput(input);
             String command = parts[0];
 
@@ -153,6 +159,34 @@ public class Main {
                     System.out.println(command + ": command not found");
                 }
             }
+        }
+    }
+
+    static void handlePipeline(String input) {
+        // split input by | into individual command strings
+        String[] segments = input.split("\\|");
+        List<String[]> commands = new ArrayList<>();
+        for (String seg : segments) {
+            commands.add(parseInput(seg.trim()));
+        }
+
+        try {
+            List<ProcessBuilder> builders = new ArrayList<>();
+            for (String[] cmd : commands) {
+                builders.add(new ProcessBuilder(cmd));
+            }
+
+            // start all processes in pipeline
+            List<Process> processes = ProcessBuilder.startPipeline(builders);
+
+            // inherit stdin for first, stdout for last
+            // startPipeline handles the piping between them automatically
+            // we just need to wait for all to finish
+            Process lastProcess = processes.get(processes.size() - 1);
+            lastProcess.waitFor();
+
+        } catch (Exception e) {
+            System.out.println("Error: " + e.getMessage());
         }
     }
 
