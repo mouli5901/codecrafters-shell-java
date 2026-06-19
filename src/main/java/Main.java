@@ -4,15 +4,79 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
-    static List<long[]> jobTable = new ArrayList<>();
-    static int nextJobNumber = 1;
+
+    static class Job {
+        int number;
+        long pid;
+        String command;
+        Process process;
+        boolean done;
+
+        Job(int number, long pid, String command, Process process) {
+            this.number = number;
+            this.pid = pid;
+            this.command = command;
+            this.process = process;
+            this.done = false;
+        }
+    }
+
+    static List<Job> jobTable = new ArrayList<>();
+
+    static int getNextJobNumber() {
+        if (jobTable.isEmpty()) return 1;
+        int max = 0;
+        for (Job j : jobTable) {
+            if (j.number > max) max = j.number;
+        }
+        return max + 1;
+    }
+
+    static String getMarker(Job job) {
+        if (jobTable.isEmpty()) return " ";
+        int max = 0;
+        int secondMax = 0;
+        for (Job j : jobTable) {
+            if (j.number > max) { secondMax = max; max = j.number; }
+            else if (j.number > secondMax) secondMax = j.number;
+        }
+        if (job.number == max) return "+";
+        if (job.number == secondMax) return "-";
+        return " ";
+    }
+
+    static String formatJobLine(Job job, String status, boolean showAmpersand) {
+        String statusPadded = String.format("%-24s", status);
+        String cmd = job.command + (showAmpersand ? " &" : "");
+        return "[" + job.number + "]" + getMarker(job) + " " + statusPadded + cmd;
+    }
+
+    // reap jobs: check for completed ones, print Done, remove from table
+    static void reapJobs() {
+        List<Job> toRemove = new ArrayList<>();
+        for (Job job : jobTable) {
+            if (!job.process.isAlive()) {
+                job.done = true;
+                toRemove.add(job);
+            }
+        }
+        for (Job job : toRemove) {
+            System.out.println(formatJobLine(job, "Done", false));
+            jobTable.remove(job);
+        }
+    }
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            // reap before each prompt
+            reapJobs();
+
             System.out.print("$ ");
             String input = scanner.nextLine();
+
+            if (input.trim().isEmpty()) continue;
 
             if (input.contains("|")) {
                 handlePipeline(input);
@@ -40,9 +104,7 @@ public class Main {
                 if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
 
                 List<String> echoArgs = new ArrayList<>();
-                for (int i = 1; i < firstRedirect; i++) {
-                    echoArgs.add(parts[i]);
-                }
+                for (int i = 1; i < firstRedirect; i++) echoArgs.add(parts[i]);
                 String output = String.join(" ", echoArgs);
 
                 if (stdoutIdx != -1) {
@@ -77,10 +139,8 @@ public class Main {
                 } else {
                     String dir = parts[1];
                     if (dir.equals("~")) dir = System.getenv("HOME");
-
                     File file = new File(dir);
                     if (!file.isAbsolute()) file = new File(System.getProperty("user.dir"), dir);
-
                     try {
                         if (file.exists() && file.isDirectory()) {
                             System.setProperty("user.dir", file.getCanonicalPath());
@@ -93,8 +153,7 @@ public class Main {
                 }
             } else if (command.equals("type")) {
                 String target = parts[1];
-                if (target.equals("echo") || target.equals("exit") || target.equals("type") ||
-                    target.equals("pwd") || target.equals("cd") || target.equals("jobs")) {
+                if (isBuiltin(target)) {
                     System.out.println(target + " is a shell builtin");
                 } else {
                     String found = findInPath(target);
@@ -105,7 +164,11 @@ public class Main {
                     }
                 }
             } else if (command.equals("jobs")) {
-                // empty for now
+                // reap before listing
+                reapJobs();
+                for (Job job : jobTable) {
+                    System.out.println(formatJobLine(job, "Running", true));
+                }
             } else {
                 // check for background &
                 boolean background = false;
@@ -133,16 +196,13 @@ public class Main {
                     int firstRedirect = parts.length;
                     if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
                     if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
-
                     int appendIdx = findRedirect(parts, ">>");
                     if (appendIdx == -1) appendIdx = findRedirect(parts, "1>>");
                     if (appendIdx != -1) firstRedirect = Math.min(firstRedirect, appendIdx);
 
                     try {
                         List<String> cmd = new ArrayList<>();
-                        for (int i = 0; i < firstRedirect; i++) {
-                            cmd.add(parts[i]);
-                        }
+                        for (int i = 0; i < firstRedirect; i++) cmd.add(parts[i]);
                         ProcessBuilder pb = new ProcessBuilder(cmd);
                         pb.inheritIO();
 
@@ -153,7 +213,6 @@ public class Main {
                                 ? ProcessBuilder.Redirect.appendTo(outFile)
                                 : ProcessBuilder.Redirect.to(outFile));
                         }
-
                         if (stderrIdx != -1) {
                             File errFile = new File(parts[stderrIdx + 1]);
                             if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
@@ -165,11 +224,11 @@ public class Main {
                         Process p = pb.start();
 
                         if (background) {
-                            int jobNumber = nextJobNumber++;
-                            long pid = p.pid();
-                            jobTable.add(new long[]{jobNumber, pid});
-                            System.out.println("[" + jobNumber + "] " + pid);
-                            // don't waitFor — let it run in background
+                            int jobNumber = getNextJobNumber();
+                            String cmdString = String.join(" ", cmd);
+                            Job job = new Job(jobNumber, p.pid(), cmdString, p);
+                            jobTable.add(job);
+                            System.out.println("[" + jobNumber + "] " + p.pid());
                         } else {
                             p.waitFor();
                         }
@@ -248,16 +307,10 @@ public class Main {
                 } else {
                     ProcessBuilder pb = new ProcessBuilder(cmd);
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    if (i == 0) {
-                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    } else {
-                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
-                    }
-                    if (i == commands.size() - 1) {
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                    } else {
-                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                    }
+                    if (i == 0) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    else pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    if (i == commands.size() - 1) pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    else pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
 
                     Process p = pb.start();
                     processes.add(p);
@@ -289,7 +342,6 @@ public class Main {
                 last.waitFor();
                 for (Process p : processes) p.destroyForcibly();
             }
-
             for (Thread t : threads) t.join();
             System.out.flush();
 
@@ -305,7 +357,6 @@ public class Main {
 
     static void runBuiltin(String[] parts, java.io.InputStream in, java.io.PrintStream out) {
         String command = parts[0];
-
         if (command.equals("echo")) {
             List<String> echoArgs = new ArrayList<>();
             for (int i = 1; i < parts.length; i++) echoArgs.add(parts[i]);
@@ -318,28 +369,25 @@ public class Main {
                 out.println(target + " is a shell builtin");
             } else {
                 String found = findInPath(target);
-                if (found != null) {
-                    out.println(target + " is " + found);
-                } else {
-                    out.println(target + ": not found");
-                }
+                if (found != null) out.println(target + " is " + found);
+                else out.println(target + ": not found");
             }
         } else if (command.equals("exit")) {
             System.exit(0);
         } else if (command.equals("jobs")) {
-            // empty for now
+            reapJobs();
+            for (Job job : jobTable) {
+                out.println(formatJobLine(job, "Running", true));
+            }
         }
     }
 
     static String findInPath(String command) {
         String path = System.getenv("PATH");
         if (path == null) return null;
-
         for (String dir : path.split(":")) {
             File file = new File(dir, command);
-            if (file.exists() && file.canExecute()) {
-                return file.getAbsolutePath();
-            }
+            if (file.exists() && file.canExecute()) return file.getAbsolutePath();
         }
         return null;
     }
@@ -352,50 +400,28 @@ public class Main {
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
-
             if (inSingleQuote) {
-                if (c == '\'') {
-                    inSingleQuote = false;
-                } else {
-                    current.append(c);
-                }
+                if (c == '\'') inSingleQuote = false;
+                else current.append(c);
             } else if (inDoubleQuote) {
                 if (c == '\\') {
                     char next = i + 1 < input.length() ? input.charAt(i + 1) : 0;
-                    if (next == '"' || next == '\\') {
-                        current.append(next);
-                        i++;
-                    } else {
-                        current.append(c);
-                    }
-                } else if (c == '"') {
-                    inDoubleQuote = false;
-                } else {
-                    current.append(c);
-                }
+                    if (next == '"' || next == '\\') { current.append(next); i++; }
+                    else current.append(c);
+                } else if (c == '"') inDoubleQuote = false;
+                else current.append(c);
             } else {
                 if (c == '\\') {
                     i++;
-                    if (i < input.length()) {
-                        current.append(input.charAt(i));
-                    }
-                } else if (c == '\'') {
-                    inSingleQuote = true;
-                } else if (c == '"') {
-                    inDoubleQuote = true;
-                } else if (c == ' ') {
-                    if (current.length() > 0) {
-                        tokens.add(current.toString());
-                        current.setLength(0);
-                    }
-                } else {
-                    current.append(c);
-                }
+                    if (i < input.length()) current.append(input.charAt(i));
+                } else if (c == '\'') inSingleQuote = true;
+                else if (c == '"') inDoubleQuote = true;
+                else if (c == ' ') {
+                    if (current.length() > 0) { tokens.add(current.toString()); current.setLength(0); }
+                } else current.append(c);
             }
         }
-
         if (current.length() > 0) tokens.add(current.toString());
-
         return tokens.toArray(new String[0]);
     }
 
