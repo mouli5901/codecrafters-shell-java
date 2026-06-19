@@ -78,26 +78,35 @@ public class Main {
             }else {
                 String found = findInPath(command);
                 if (found != null) {
-                    int idx = findRedirect(parts, ">");
-                    if (idx == -1) idx = findRedirect(parts, "1>");
-                    int errIdx = findRedirect(parts, "2>");
+                    int stdoutIdx = findRedirect(parts, ">");
+                    if (stdoutIdx == -1) stdoutIdx = findRedirect(parts, "1>");
+                    int stderrIdx = findRedirect(parts, "2>");
 
                     try {
+                        // find the earliest redirect operator to stop collecting args
+                        int firstRedirect = parts.length;
+                        if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
+                        if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
+
                         List<String> cmd = new ArrayList<>();
-                        for (int i = 0; i < parts.length; i++) {
-                            if (parts[i].equals(">") || parts[i].equals("1>") || parts[i].equals("2>")) break;
+                        for (int i = 0; i < firstRedirect; i++) {
                             cmd.add(parts[i]);
                         }
+
                         ProcessBuilder pb = new ProcessBuilder(cmd);
 
-                        if (idx != -1) {
-                            pb.redirectOutput(new File(parts[idx + 1]));
+                        if (stdoutIdx != -1) {
+                            File outFile = new File(parts[stdoutIdx + 1]);
+                            if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
+                            pb.redirectOutput(outFile);
                         } else {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
 
-                        if (errIdx != -1) {
-                            pb.redirectError(new File(parts[errIdx + 1]));
+                        if (stderrIdx != -1) {
+                            File errFile = new File(parts[stderrIdx + 1]);
+                            if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
+                            pb.redirectError(errFile);
                         } else {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
