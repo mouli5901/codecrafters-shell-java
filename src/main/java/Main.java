@@ -19,7 +19,13 @@ public class Main {
             } else if (command.equals("echo")) {
                 int stdoutIdx = findRedirect(parts, ">");
                 if (stdoutIdx == -1) stdoutIdx = findRedirect(parts, "1>");
+                boolean appendStdout = false;
+                if (stdoutIdx == -1) { stdoutIdx = findRedirect(parts, ">>"); appendStdout = true; }
+                if (stdoutIdx == -1) { stdoutIdx = findRedirect(parts, "1>>"); appendStdout = true; }
+                if (stdoutIdx != -1 && !appendStdout) appendStdout = false;
                 int stderrIdx = findRedirect(parts, "2>");
+                boolean appendStderr = false;
+                if (stderrIdx == -1) { stderrIdx = findRedirect(parts, "2>>"); appendStderr = true; }
 
                 int firstRedirect = parts.length;
                 if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
@@ -35,7 +41,7 @@ public class Main {
                     try {
                         File outFile = new File(parts[stdoutIdx + 1]);
                         if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
-                        java.io.FileWriter fw = new java.io.FileWriter(outFile, false);
+                        java.io.FileWriter fw = new java.io.FileWriter(outFile, appendStdout);
                         fw.write(output + "\n");
                         fw.close();
                     } catch (Exception e) {
@@ -45,12 +51,11 @@ public class Main {
                     System.out.println(output);
                 }
 
-                // create empty file for 2> since echo has no stderr
                 if (stderrIdx != -1) {
                     try {
                         File errFile = new File(parts[stderrIdx + 1]);
                         if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
-                        new java.io.FileWriter(errFile, false).close();
+                        new java.io.FileWriter(errFile, appendStderr).close();
                     } catch (Exception e) {
                         System.out.println("Error: " + e.getMessage());
                     }
@@ -95,11 +100,22 @@ public class Main {
                 if (found != null) {
                     int stdoutIdx = findRedirect(parts, ">");
                     if (stdoutIdx == -1) stdoutIdx = findRedirect(parts, "1>");
+                    boolean appendStdout = false;
+                    if (stdoutIdx == -1) { stdoutIdx = findRedirect(parts, ">>"); appendStdout = true; }
+                    if (stdoutIdx == -1) { stdoutIdx = findRedirect(parts, "1>>"); appendStdout = true; }
+                    if (stdoutIdx != -1 && !appendStdout) appendStdout = false;
+
                     int stderrIdx = findRedirect(parts, "2>");
+                    boolean appendStderr = false;
+                    if (stderrIdx == -1) { stderrIdx = findRedirect(parts, "2>>"); appendStderr = true; }
 
                     int firstRedirect = parts.length;
                     if (stdoutIdx != -1) firstRedirect = Math.min(firstRedirect, stdoutIdx);
                     if (stderrIdx != -1) firstRedirect = Math.min(firstRedirect, stderrIdx);
+
+                    int appendIdx = findRedirect(parts, ">>");
+                    if (appendIdx == -1) appendIdx = findRedirect(parts, "1>>");
+                    if (appendIdx != -1) firstRedirect = Math.min(firstRedirect, appendIdx);
 
                     try {
                         List<String> cmd = new ArrayList<>();
@@ -111,7 +127,9 @@ public class Main {
                         if (stdoutIdx != -1) {
                             File outFile = new File(parts[stdoutIdx + 1]);
                             if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
-                            pb.redirectOutput(outFile);
+                            pb.redirectOutput(appendStdout
+                                ? ProcessBuilder.Redirect.appendTo(outFile)
+                                : ProcessBuilder.Redirect.to(outFile));
                         } else {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -119,7 +137,9 @@ public class Main {
                         if (stderrIdx != -1) {
                             File errFile = new File(parts[stderrIdx + 1]);
                             if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
-                            pb.redirectError(errFile);
+                            pb.redirectError(appendStderr
+                                ? ProcessBuilder.Redirect.appendTo(errFile)
+                                : ProcessBuilder.Redirect.to(errFile));
                         } else {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
