@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
+    static List<long[]> jobTable = new ArrayList<>();
+    static int nextJobNumber = 1;
+
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
 
@@ -90,7 +93,8 @@ public class Main {
                 }
             } else if (command.equals("type")) {
                 String target = parts[1];
-                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
+                if (target.equals("echo") || target.equals("exit") || target.equals("type") ||
+                    target.equals("pwd") || target.equals("cd") || target.equals("jobs")) {
                     System.out.println(target + " is a shell builtin");
                 } else {
                     String found = findInPath(target);
@@ -100,7 +104,19 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
+            } else if (command.equals("jobs")) {
+                // empty for now
             } else {
+                // check for background &
+                boolean background = false;
+                List<String> partsList = new ArrayList<>(List.of(parts));
+                if (!partsList.isEmpty() && partsList.get(partsList.size() - 1).equals("&")) {
+                    background = true;
+                    partsList.remove(partsList.size() - 1);
+                    parts = partsList.toArray(new String[0]);
+                    command = parts[0];
+                }
+
                 String found = findInPath(command);
                 if (found != null) {
                     int stdoutIdx = findRedirect(parts, ">");
@@ -128,6 +144,7 @@ public class Main {
                             cmd.add(parts[i]);
                         }
                         ProcessBuilder pb = new ProcessBuilder(cmd);
+                        pb.inheritIO();
 
                         if (stdoutIdx != -1) {
                             File outFile = new File(parts[stdoutIdx + 1]);
@@ -135,8 +152,6 @@ public class Main {
                             pb.redirectOutput(appendStdout
                                 ? ProcessBuilder.Redirect.appendTo(outFile)
                                 : ProcessBuilder.Redirect.to(outFile));
-                        } else {
-                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
 
                         if (stderrIdx != -1) {
@@ -145,12 +160,19 @@ public class Main {
                             pb.redirectError(appendStderr
                                 ? ProcessBuilder.Redirect.appendTo(errFile)
                                 : ProcessBuilder.Redirect.to(errFile));
-                        } else {
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
 
                         Process p = pb.start();
-                        p.waitFor();
+
+                        if (background) {
+                            int jobNumber = nextJobNumber++;
+                            long pid = p.pid();
+                            jobTable.add(new long[]{jobNumber, pid});
+                            System.out.println("[" + jobNumber + "] " + pid);
+                            // don't waitFor — let it run in background
+                        } else {
+                            p.waitFor();
+                        }
                     } catch (Exception e) {
                         System.out.println("Error: " + e.getMessage());
                     }
@@ -175,7 +197,6 @@ public class Main {
 
         try {
             if (!hasBuiltin) {
-                // all external: use startPipeline for reliable streaming
                 List<ProcessBuilder> builders = new ArrayList<>();
                 for (int i = 0; i < commands.size(); i++) {
                     ProcessBuilder pb = new ProcessBuilder(commands.get(i));
@@ -191,7 +212,6 @@ public class Main {
                 return;
             }
 
-            // has builtins: manual pipe approach
             List<java.io.PipedOutputStream> pipeOuts = new ArrayList<>();
             List<java.io.PipedInputStream> pipeIns = new ArrayList<>();
             for (int i = 0; i < commands.size() - 1; i++) {
@@ -279,7 +299,8 @@ public class Main {
     }
 
     static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("exit");
+        return cmd.equals("echo") || cmd.equals("type") || cmd.equals("pwd") ||
+               cmd.equals("cd") || cmd.equals("exit") || cmd.equals("jobs");
     }
 
     static void runBuiltin(String[] parts, java.io.InputStream in, java.io.PrintStream out) {
@@ -305,6 +326,8 @@ public class Main {
             }
         } else if (command.equals("exit")) {
             System.exit(0);
+        } else if (command.equals("jobs")) {
+            // empty for now
         }
     }
 
