@@ -1,5 +1,7 @@
 import java.io.File;
 import java.util.Scanner;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) {
@@ -14,15 +16,35 @@ public class Main {
 
             if (command.equals("exit")) {
                 break;
-            }else if (command.equals("echo")) {
+            } else if (command.equals("echo")) {
+                int idx = findRedirect(parts, ">");
+                if (idx == -1) idx = findRedirect(parts, "1>");
 
-                String[] echoArgs = new String[parts.length - 1];
-                System.arraycopy(parts, 1, echoArgs, 0, parts.length - 1);
-                System.out.println(String.join(" ", echoArgs));
-
-            }else if (command.equals("pwd")) {
+                if (idx != -1) {
+                    String filename = parts[idx + 1];
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 1; i < idx; i++) {
+                        if (i > 1) sb.append(" ");
+                        sb.append(parts[i]);
+                    }
+                    try {
+                        java.io.FileWriter fw = new java.io.FileWriter(filename, false);
+                        fw.write(sb.toString() + "\n");
+                        fw.close();
+                    } catch (Exception e) {
+                        System.out.println("Error: " + e.getMessage());
+                    }
+                } else {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 1; i < parts.length; i++) {
+                        if (i > 1) sb.append(" ");
+                        sb.append(parts[i]);
+                    }
+                    System.out.println(sb.toString());
+                }
+            } else if (command.equals("pwd")) {
                 System.out.println(System.getProperty("user.dir"));
-            }else if (command.equals("cd")) {
+            } else if (command.equals("cd")) {
                 if (parts.length < 2) {
                     System.out.println("cd: missing argument");
                 } else {
@@ -42,7 +64,7 @@ public class Main {
                         System.out.println("cd: " + e.getMessage());
                     }
                 }
-            }else if (command.equals("type")) {
+            } else if (command.equals("type")) {
                 String target = parts[1];
                 if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
                     System.out.println(target + " is a shell builtin");
@@ -57,9 +79,21 @@ public class Main {
             } else {
                 String found = findInPath(command);
                 if (found != null) {
+                    int idx = findRedirect(parts, ">");
+                    if (idx == -1) idx = findRedirect(parts, "1>");
+
                     try {
-                        ProcessBuilder pb = new ProcessBuilder(parts);
-                        pb.inheritIO();
+                        List<String> cmd = new ArrayList<>();
+                        for (int i = 0; i < (idx == -1 ? parts.length : idx); i++) {
+                            cmd.add(parts[i]);
+                        }
+                        ProcessBuilder pb = new ProcessBuilder(cmd);
+                        if (idx != -1) {
+                            pb.redirectOutput(new File(parts[idx + 1]));
+                        } else {
+                            pb.inheritIO();
+                        }
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         Process p = pb.start();
                         p.waitFor();
                     } catch (Exception e) {
@@ -86,7 +120,7 @@ public class Main {
     }
 
     static String[] parseInput(String input) {
-        java.util.List<String> tokens = new java.util.ArrayList<>();
+        List<String> tokens = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean inSingleQuote = false;
         boolean inDoubleQuote = false;
@@ -96,19 +130,19 @@ public class Main {
 
             if (inSingleQuote) {
                 if (c == '\'') {
-                    inSingleQuote = false; // closing quote, don't add it
+                    inSingleQuote = false;
                 } else {
-                    current.append(c); // everything literal inside quotes
+                    current.append(c);
                 }
             } else if (inDoubleQuote) {
                 if (c == '\\') {
                     char next = i + 1 < input.length() ? input.charAt(i + 1) : 0;
                     if (next == '"' || next == '\\') {
-                       current.append(next); // escape it, drop the backslash
-                       i++;
+                        current.append(next);
+                        i++;
                     } else {
-                        current.append(c); // backslash is literal for anything else
-                }
+                        current.append(c);
+                    }
                 } else if (c == '"') {
                     inDoubleQuote = false;
                 } else {
@@ -116,18 +150,18 @@ public class Main {
                 }
             } else {
                 if (c == '\\') {
-                    i++; // skip backslash, take next char literally
+                    i++;
                     if (i < input.length()) {
                         current.append(input.charAt(i));
                     }
                 } else if (c == '\'') {
-                    inSingleQuote = true; // opening quote, don't add it
+                    inSingleQuote = true;
                 } else if (c == '"') {
-                    inDoubleQuote = true; // opening quote, don't add it
+                    inDoubleQuote = true;
                 } else if (c == ' ') {
                     if (current.length() > 0) {
                         tokens.add(current.toString());
-                        current.setLength(0); // reset for next token
+                        current.setLength(0);
                     }
                 } else {
                     current.append(c);
@@ -138,5 +172,12 @@ public class Main {
         if (current.length() > 0) tokens.add(current.toString());
 
         return tokens.toArray(new String[0]);
+    }
+
+    static int findRedirect(String[] parts, String op) {
+        for (int i = 0; i < parts.length; i++) {
+            if (parts[i].equals(op)) return i;
+        }
+        return -1;
     }
 }
