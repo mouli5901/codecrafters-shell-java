@@ -52,6 +52,11 @@ public class Main {
     }
 
     static void reapJobs() {
+
+        try {
+            Thread.sleep(100); // Small delay to allow process states to update
+        } catch (Exception e) { }
+
         List<Job> toRemove = new ArrayList<>();
         for (Job job : jobTable) {
             if (!job.process.isAlive()) {
@@ -65,6 +70,11 @@ public class Main {
     }
 
     static void printJobs() {
+
+        try {
+            Thread.sleep(100); // Small delay to allow process states to update
+        } catch (Exception e) { }
+
         for (Job job : jobTable) {
             if (!job.process.isAlive()) {
                 job.done = true;
