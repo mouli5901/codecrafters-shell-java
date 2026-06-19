@@ -11,7 +11,6 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
-            // handle pipelines
             if (input.contains("|")) {
                 handlePipeline(input);
                 continue;
@@ -170,13 +169,11 @@ public class Main {
         }
 
         try {
-            // create pipes between commands
-            // for N commands we need N-1 pipes
             List<java.io.PipedOutputStream> pipeOuts = new ArrayList<>();
             List<java.io.PipedInputStream> pipeIns = new ArrayList<>();
             for (int i = 0; i < commands.size() - 1; i++) {
                 java.io.PipedOutputStream pos = new java.io.PipedOutputStream();
-                java.io.PipedInputStream pis = new java.io.PipedInputStream(pos);
+                java.io.PipedInputStream pis = new java.io.PipedInputStream(pos, 65536);
                 pipeOuts.add(pos);
                 pipeIns.add(pis);
             }
@@ -188,7 +185,6 @@ public class Main {
                 String[] cmd = commands.get(i);
                 String cmdName = cmd[0];
 
-                // determine this command's input and output streams
                 java.io.InputStream cmdIn = (i == 0) ? System.in : pipeIns.get(i - 1);
                 java.io.OutputStream cmdOut = (i == commands.size() - 1) ? System.out : pipeOuts.get(i);
 
@@ -228,7 +224,6 @@ public class Main {
                     Process p = pb.start();
                     processes.add(p);
 
-                    // feed pipe input to process stdin
                     if (i > 0) {
                         final java.io.InputStream fin = cmdIn;
                         final java.io.OutputStream pstdin = p.getOutputStream();
@@ -244,7 +239,6 @@ public class Main {
                         feeder.start();
                     }
 
-                    // feed process stdout to next pipe
                     if (i < commands.size() - 1) {
                         final java.io.InputStream pstdout = p.getInputStream();
                         final java.io.OutputStream fout = cmdOut;
@@ -262,9 +256,17 @@ public class Main {
                 }
             }
 
-            // wait for all threads and processes
-            for (Thread t : threads) t.join();
-            for (Process p : processes) p.waitFor();
+            if (!processes.isEmpty()) {
+                Process last = processes.get(processes.size() - 1);
+                last.waitFor();
+                for (Process p : processes) {
+                    p.destroyForcibly();
+                }
+            }
+
+            for (Thread t : threads) {
+                t.interrupt();
+            }
 
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
@@ -299,7 +301,7 @@ public class Main {
         } else if (command.equals("exit")) {
             System.exit(0);
         }
-    }    
+    }
 
     static String findInPath(String command) {
         String path = System.getenv("PATH");
