@@ -163,7 +163,6 @@ public class Main {
     }
 
     static void handlePipeline(String input) {
-        // split input by | into individual command strings
         String[] segments = input.split("\\|");
         List<String[]> commands = new ArrayList<>();
         for (String seg : segments) {
@@ -172,18 +171,24 @@ public class Main {
 
         try {
             List<ProcessBuilder> builders = new ArrayList<>();
-            for (String[] cmd : commands) {
-                builders.add(new ProcessBuilder(cmd));
+            for (int i = 0; i < commands.size(); i++) {
+                ProcessBuilder pb = new ProcessBuilder(commands.get(i));
+                if (i == 0) {
+                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);  // first reads from terminal
+                }
+                if (i == commands.size() - 1) {
+                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT); // last writes to terminal
+                }
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                builders.add(pb);
             }
 
-            // start all processes in pipeline
             List<Process> processes = ProcessBuilder.startPipeline(builders);
 
-            // inherit stdin for first, stdout for last
-            // startPipeline handles the piping between them automatically
-            // we just need to wait for all to finish
-            Process lastProcess = processes.get(processes.size() - 1);
-            lastProcess.waitFor();
+            // wait for all processes
+            for (Process p : processes) {
+                p.waitFor();
+            }
 
         } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
